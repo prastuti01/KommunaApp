@@ -1,6 +1,8 @@
+import userStreaks from "@/assets/data/userStreaks.json";
 import { Post } from "@/src/types";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { formatDistanceToNowStrict } from "date-fns";
+import { Link } from "expo-router";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { COLORS } from "../colors";
 
@@ -13,7 +15,10 @@ export default function PostListItem({
   post,
   isDetailedPost,
 }: PostListItemProps) {
+  const streak = userStreaks.find((s) => s.user_id === post.user.id);
+
   return (
+    // <Link href={`/post/${post.id}`}>
     <View
       style={{
         paddingHorizontal: 15,
@@ -37,6 +42,22 @@ export default function PostListItem({
             >
               {post.group.name}
             </Text>
+
+            {streak && streak.current_streak > 0 && (
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <MaterialCommunityIcons name="fire" size={14} color="#FF6A00" />
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: "#FF6A00",
+                    fontWeight: "600",
+                  }}
+                >
+                  {streak.current_streak}
+                </Text>
+              </View>
+            )}
+
             <Text
               style={{ color: "grey", fontSize: 13, alignSelf: "flex-start" }}
             >
@@ -50,7 +71,7 @@ export default function PostListItem({
           )}
         </View>
         <Pressable
-          onPress={() => console.error("Pressed")}
+          onPress={() => console.log("Pressed")}
           style={{
             marginLeft: "auto",
             backgroundColor: COLORS.border,
@@ -154,6 +175,7 @@ export default function PostListItem({
         </View>
       </View>
     </View>
+    // </Link>
   );
 }
 
