@@ -1,5 +1,8 @@
+import { COLORS } from "@/src/colors";
 import { useAuth } from "@clerk/clerk-expo";
+import { AntDesign, Entypo, MaterialIcons } from "@expo/vector-icons";
 import { Redirect, router, Stack } from "expo-router";
+import { Pressable, View } from "react-native";
 
 export default function AppLayout() {
   const { isSignedIn } = useAuth();
@@ -11,6 +14,47 @@ export default function AppLayout() {
   return (
     <Stack>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+
+      <Stack.Screen
+        name="post/[id]"
+        options={{
+          animation: "slide_from_bottom",
+          headerTitle: "",
+          headerStyle: {
+            backgroundColor: COLORS.headerMain,
+          },
+
+          headerLeft: () => (
+            <View
+              style={{
+                height: "100%",
+                alignItems: "center",
+                paddingHorizontal: 10,
+              }}
+            >
+              <Pressable onPress={() => router.back()} hitSlop={10}>
+                <AntDesign name="close" size={24} color="white" />
+              </Pressable>
+            </View>
+          ),
+
+          headerRight: () => (
+            <View
+              style={{
+                height: "100%",
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 14,
+                paddingHorizontal: 14,
+              }}
+            >
+              <AntDesign name="search" size={24} color="white" />
+              <MaterialIcons name="sort" size={27} color="white" />
+              <Entypo name="dots-three-horizontal" size={24} color="white" />
+            </View>
+          ),
+        }}
+      />
     </Stack>
   );
 }
