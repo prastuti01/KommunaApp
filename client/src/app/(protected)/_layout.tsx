@@ -15,6 +15,15 @@ export default function AppLayout() {
     <Stack>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="groupSelector" options={{ headerShown: false }} />
+
+      <Stack.Screen
+        name="profile"
+        options={{
+          headerShown: false,
+          animation: "slide_from_right",
+        }}
+      />
+
       <Stack.Screen
         name="post/[id]"
         options={{

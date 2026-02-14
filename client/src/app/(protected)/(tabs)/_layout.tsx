@@ -1,7 +1,12 @@
 import { COLORS } from "@/src/colors";
 import { useAuth, useUser } from "@clerk/clerk-expo";
-import { AntDesign, Feather, Ionicons } from "@expo/vector-icons";
-import { Tabs } from "expo-router";
+import {
+  AntDesign,
+  Feather,
+  Ionicons,
+  MaterialCommunityIcons,
+} from "@expo/vector-icons";
+import { router, Tabs } from "expo-router";
 import { Image, Platform, TouchableOpacity, View } from "react-native";
 
 export default function TabLayout() {
@@ -33,7 +38,7 @@ export default function TabLayout() {
 
         headerLeft: () => (
           <TouchableOpacity
-            // onPress={() => router.push("/profile")} // to profile screen
+            onPress={() => router.push("/profile")} // Navigate to profile screen
             style={{ marginLeft: 15 }}
           >
             <Image
@@ -79,6 +84,7 @@ export default function TabLayout() {
           ),
         }}
       />
+
       <Tabs.Screen
         name="create"
         options={{
@@ -109,9 +115,14 @@ export default function TabLayout() {
         name="inbox"
         options={{
           title: "Inbox",
-          headerTitle: "Notifications",
-          tabBarIcon: ({ color }) => (
-            <Feather name="bell" size={24} color={color} />
+          tabBarIcon: ({ color, size }) => (
+            <View>
+              <MaterialCommunityIcons
+                name="bell-outline"
+                size={size}
+                color={color}
+              />
+            </View>
           ),
         }}
       />
