@@ -15,6 +15,7 @@ export default function AppLayout() {
     <Stack>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="groupSelector" options={{ headerShown: false }} />
+      <Stack.Screen name="createChallenge" options={{ headerShown: false }} />
 
       <Stack.Screen
         name="profile"
@@ -60,6 +61,31 @@ export default function AppLayout() {
               <AntDesign name="search" size={24} color="white" />
               <MaterialIcons name="sort" size={27} color="white" />
               <Entypo name="dots-three-horizontal" size={24} color="white" />
+            </View>
+          ),
+        }}
+      />
+
+      <Stack.Screen
+        name="community/[id]"
+        options={{
+          animation: "slide_from_bottom",
+          headerTitle: "",
+          headerStyle: {
+            backgroundColor: COLORS.headerMain,
+          },
+
+          headerLeft: () => (
+            <View
+              style={{
+                height: "100%",
+                alignItems: "center",
+                paddingHorizontal: 10,
+              }}
+            >
+              <Pressable onPress={() => router.back()} hitSlop={10}>
+                <AntDesign name="close" size={24} color="white" />
+              </Pressable>
             </View>
           ),
         }}
