@@ -74,6 +74,7 @@ export default function TabLayout() {
           ),
         }}
       />
+
       <Tabs.Screen
         name="communities"
         options={{
@@ -81,6 +82,15 @@ export default function TabLayout() {
           headerTitle: "Communities",
           tabBarIcon: ({ color }) => (
             <Feather name="users" size={24} color={color} />
+          ),
+
+          headerRight: () => (
+            <TouchableOpacity
+              onPress={() => router.push("/createCommunity")}
+              style={{ marginRight: 15 }}
+            >
+              <AntDesign name="plus-circle" size={22} color="white" />
+            </TouchableOpacity>
           ),
         }}
       />
