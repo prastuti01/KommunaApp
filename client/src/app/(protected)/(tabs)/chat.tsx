@@ -3,6 +3,7 @@ import messages from "@/assets/data/groupMessage.json";
 import posts from "@/assets/data/posts.json";
 import { COLORS } from "@/src/colors";
 import GroupListItem from "@/src/components/GroupListItem";
+
 import { Group } from "@/src/types";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
