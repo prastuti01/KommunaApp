@@ -1,14 +1,18 @@
-import comments from "@/assets/data/comments.json";
-import posts from "@/assets/data/posts.json";
 import { groupMembersAtom } from "@/src/atoms/GroupMembersAtom";
 import { COLORS } from "@/src/colors";
 import CommentListItem from "@/src/components/CommentListItem";
 import PostListItem from "@/src/components/PostItemList";
+import { useCreateComment } from "@/src/hooks/mutations/useCommentMutations";
+import { useSupabasePostDetails } from "@/src/hooks/queries/useSupabasePostDetails";
+
+import { useUser } from "@clerk/clerk-expo";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams } from "expo-router";
 import { useAtomValue } from "jotai";
 import React, { useCallback, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -20,32 +24,89 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const CURRENT_USER_ID = "user-21";
-
 // Displays a single post with all its comments and reply functionality
 export default function DetailedPost() {
   const { id } = useLocalSearchParams();
   const insets = useSafeAreaInsets();
+  const { user } = useUser();
   const groupMembers = useAtomValue(groupMembersAtom);
 
   const [comment, setComment] = useState("");
-  const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [replyingTo, setReplyingTo] = useState<{
+    username: string;
+    commentId: string;
+  } | null>(null);
   const [isInputFocused, setIsInputFocused] = useState(false);
 
   const inputRef = useRef<TextInput | null>(null);
 
-  const detailedPost = posts.find((post) => post.id === id);
-  const postComments = comments.filter((c) => c.post_id === detailedPost?.id);
+  // Fetch post and comments from Supabase
+  const { data, isLoading, error } = useSupabasePostDetails(id as string);
 
-  // Checks if user is a member of the post's community
-  const isJoined = detailedPost
+  // Create comment mutation
+  const createCommentMutation = useCreateComment();
+
+  // Sets reply state and focuses the comment input
+  const handleReplyPress = useCallback(
+    (commentId: string, username: string) => {
+      setReplyingTo({ username, commentId });
+      inputRef.current?.focus();
+    },
+    [],
+  );
+
+  // Submits the comment to Supabase
+  const handleSend = async () => {
+    if (!comment.trim() || !user?.id) {
+      if (!user?.id) {
+        Alert.alert("Sign in required", "Please sign in to comment");
+      }
+      return;
+    }
+
+    try {
+      await createCommentMutation.mutateAsync({
+        postId: data!.post.id,
+        userId: user.id,
+        comment: comment.trim(),
+        parentId: replyingTo?.commentId || null,
+      });
+
+      // Clear input and reply state on success
+      setComment("");
+      setReplyingTo(null);
+
+      // Show success message
+      Alert.alert("Success", "Comment posted!");
+    } catch (error: any) {
+      Alert.alert("Error", error.message || "Failed to post comment");
+    }
+  };
+
+  // Clears the reply state
+  const handleCancelReply = () => {
+    setReplyingTo(null);
+  };
+
+  // Checks if user is a member of the post community
+  const isJoined = data?.post
     ? groupMembers.some(
-        (m) =>
-          m.group_id === detailedPost.group.id && m.user_id === CURRENT_USER_ID,
+        (m) => m.group_id === data.post.group.id && m.user_id === user?.id,
       )
     : false;
 
-  if (!detailedPost) {
+  // Shows loading spinner while fetching
+  if (isLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+        <Text style={styles.loadingText}>Loading post...</Text>
+      </View>
+    );
+  }
+
+  // Shows error if post not found or fetch failed
+  if (error || !data) {
     return (
       <View style={styles.notFoundContainer}>
         <MaterialCommunityIcons
@@ -55,42 +116,13 @@ export default function DetailedPost() {
         />
         <Text style={styles.notFoundTitle}>Post Not Found</Text>
         <Text style={styles.notFoundSubtitle}>
-          This post may have been deleted or doesn't exist
+          {error?.message || "This post may have been deleted or doesn't exist"}
         </Text>
       </View>
     );
   }
 
-  // Sets reply state and focuses the comment input
-  const handleReplyPress = useCallback(
-    (commentId: string, username: string) => {
-      setReplyingTo(username);
-      inputRef.current?.focus();
-    },
-    [],
-  );
-
-  // Submits the comment to the server
-  const handleSend = () => {
-    if (!comment.trim()) return;
-
-    console.log("Sending comment:", {
-      postId: detailedPost.id,
-      comment: comment.trim(),
-      replyTo: replyingTo,
-    });
-
-    // TODO: Add comment to Supabase
-    // TODO: Update local state
-
-    setComment("");
-    setReplyingTo(null);
-  };
-
-  // Clears the reply state
-  const handleCancelReply = () => {
-    setReplyingTo(null);
-  };
+  const { post, comments } = data;
 
   // Renders individual comment with proper nesting
   const renderComment = ({ item }: { item: (typeof comments)[0] }) => (
@@ -124,13 +156,9 @@ export default function DetailedPost() {
     >
       <FlatList
         ListHeaderComponent={
-          <PostListItem
-            post={detailedPost}
-            isDetailedPost
-            isJoined={isJoined}
-          />
+          <PostListItem post={post} isDetailedPost isJoined={isJoined} />
         }
-        data={postComments}
+        data={comments}
         keyExtractor={(item) => item.id}
         renderItem={renderComment}
         ListEmptyComponent={renderEmptyComments}
@@ -144,7 +172,7 @@ export default function DetailedPost() {
             <View style={styles.replyIndicator} />
             <Text style={styles.replyText}>
               Replying to{" "}
-              <Text style={styles.replyUsername}>@{replyingTo}</Text>
+              <Text style={styles.replyUsername}>@{replyingTo.username}</Text>
             </Text>
             <Pressable onPress={handleCancelReply} hitSlop={10}>
               <MaterialCommunityIcons
@@ -167,18 +195,24 @@ export default function DetailedPost() {
             style={styles.input}
             onFocus={() => setIsInputFocused(true)}
             onBlur={() => setIsInputFocused(false)}
+            editable={!createCommentMutation.isPending}
           />
 
           {(isInputFocused || comment.trim()) && (
             <Pressable
-              disabled={!comment.trim()}
+              disabled={!comment.trim() || createCommentMutation.isPending}
               onPress={handleSend}
               style={[
                 styles.sendButton,
-                !comment.trim() && styles.sendButtonDisabled,
+                (!comment.trim() || createCommentMutation.isPending) &&
+                  styles.sendButtonDisabled,
               ]}
             >
-              <MaterialCommunityIcons name="send" size={18} color="white" />
+              {createCommentMutation.isPending ? (
+                <ActivityIndicator size="small" color="white" />
+              ) : (
+                <MaterialCommunityIcons name="send" size={18} color="white" />
+              )}
             </Pressable>
           )}
         </View>
@@ -195,6 +229,17 @@ const styles = StyleSheet.create({
   listContent: {
     paddingBottom: 100,
     flexGrow: 1,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: COLORS.background,
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: COLORS.textSecondary,
   },
   notFoundContainer: {
     flex: 1,
