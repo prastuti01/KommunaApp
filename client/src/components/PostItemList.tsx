@@ -1,6 +1,7 @@
 import { COLORS } from "@/src/colors";
 import { useJoinGroup } from "@/src/hooks/mutations/useGroupMutations";
 import {
+  useDeletePost,
   usePostAward,
   usePostShare,
   usePostVote,
@@ -9,14 +10,15 @@ import {
   useUserPostAward,
   useUserPostVote,
 } from "@/src/hooks/mutations/useUserVotes";
-import { useSupabaseUserStreaks } from "@/src/hooks/queries/useSupabaseUserStreaks";
+import { useSupabaseUserStreak } from "@/src/hooks/queries/useSupabaseUserStreaks";
 import { Post } from "@/src/types";
 import { useUser } from "@clerk/clerk-expo";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { formatDistanceToNowStrict } from "date-fns";
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import React, { memo } from "react";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import SupabaseImage from "./SupabaseImage";
 
 type PostListItemProps = {
   post: Post;
@@ -32,9 +34,12 @@ function PostListItem({
   isJoined = false,
 }: PostListItemProps) {
   const { user } = useUser();
+  const router = useRouter();
 
-  // Fetch user streaks from Supabase
-  const { data: userStreaks = [] } = useSupabaseUserStreaks();
+  // Fetch streak for this post's author
+  const { data: streak } = useSupabaseUserStreak(post.user.id);
+  console.log("🔥 Streak for", post.user.name, ":", streak);
+  console.log("My User ID:", user?.id);
 
   // cache
   const { data: voteStatus } = useUserPostVote(post.id, user?.id);
@@ -44,14 +49,13 @@ function PostListItem({
   const awardMutation = usePostAward();
   const shareMutation = usePostShare();
   const joinMutation = useJoinGroup();
+  const deletePostMutation = useDeletePost();
 
   // Read upvotes directly from the post prop
   const upvotes = post.upvotes ?? 0;
   const awarded = hasAwarded ?? false;
   const currentVote = voteStatus ?? null;
-
-  // Find streak for this post's author
-  const streak = userStreaks.find((s) => s.user_id === post.user.id);
+  const isOwner = post.user.id === user?.id;
 
   const handleUpvote = async () => {
     if (!user?.id) {
@@ -137,16 +141,59 @@ function PostListItem({
     ]);
   };
 
+  const handleOptions = () => {
+    if (!isOwner) return;
+
+    Alert.alert("Post Options", "", [
+      {
+        text: "Delete Post",
+        style: "destructive",
+        onPress: () => {
+          Alert.alert(
+            "Delete Post",
+            "Are you sure you want to delete this post?",
+            [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Delete",
+                style: "destructive",
+                onPress: async () => {
+                  try {
+                    await deletePostMutation.mutateAsync({
+                      postId: post.id,
+                      userId: user!.id,
+                    });
+                    Alert.alert("Success", "Post deleted successfully");
+                    // If on detail page, go back
+                    if (isDetailedPost) {
+                      router.back();
+                    }
+                  } catch (error) {
+                    Alert.alert("Error", "Failed to delete post");
+                  }
+                },
+              },
+            ],
+          );
+        },
+      },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
   const PostContent = (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Image source={{ uri: post.group.image }} style={styles.groupImage} />
+        <Image
+          source={{ uri: post.group.image || "https://via.placeholder.com/20" }}
+          style={styles.groupImage}
+        />
 
         <View style={styles.headerInfo}>
           <View style={styles.headerRow}>
             <Text style={styles.groupName}>{post.group.name}</Text>
 
-            {streak && (streak.current_streak ?? 0) > 0 && (
+            {streak && streak.current_streak && streak.current_streak > 0 && (
               <View style={styles.streakBadge}>
                 <MaterialCommunityIcons name="fire" size={14} color="#FF6A00" />
                 <Text style={styles.streakText}>{streak.current_streak}</Text>
@@ -165,17 +212,26 @@ function PostListItem({
           )}
         </View>
 
-        {showJoinButton && !isJoined && (
+        {/* Show options menu if owner, otherwise show join button */}
+        {isOwner ? (
+          <Pressable onPress={handleOptions} hitSlop={10}>
+            <Feather
+              name="more-vertical"
+              size={20}
+              color={COLORS.textSecondary}
+            />
+          </Pressable>
+        ) : showJoinButton && !isJoined ? (
           <Pressable onPress={handleJoinCommunity} style={styles.joinButton}>
             <Text style={styles.joinButtonText}>Join</Text>
           </Pressable>
-        )}
+        ) : null}
       </View>
 
       <Text style={styles.title}>{post.title}</Text>
 
       {post.image && (
-        <Image source={{ uri: post.image }} style={styles.postImage} />
+        <SupabaseImage path={post.image} style={styles.postImage} />
       )}
 
       {post.description && (
@@ -412,10 +468,13 @@ const styles = StyleSheet.create({
 });
 
 export default memo(PostListItem, (prevProps, nextProps) => {
+  // Only re-render if these specific values change
   return (
     prevProps.post.id === nextProps.post.id &&
     prevProps.post.upvotes === nextProps.post.upvotes &&
     prevProps.post.nr_of_comments === nextProps.post.nr_of_comments &&
-    prevProps.isJoined === nextProps.isJoined
+    prevProps.post.created_at === nextProps.post.created_at &&
+    prevProps.isJoined === nextProps.isJoined &&
+    prevProps.isDetailedPost === nextProps.isDetailedPost
   );
 });
