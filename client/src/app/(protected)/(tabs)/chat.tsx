@@ -1,62 +1,75 @@
-import groupMembers from "@/assets/data/groupMembers.json";
-import messages from "@/assets/data/groupMessage.json";
-import posts from "@/assets/data/posts.json";
 import { COLORS } from "@/src/colors";
 import GroupListItem from "@/src/components/GroupListItem";
-
+import { useSupabaseGroupLastMessages } from "@/src/hooks/queries/useSupabaseGroupLastMessages";
+import { useSupabaseGroupMembers } from "@/src/hooks/queries/useSupabaseGroupMembers";
+import { useSupabaseGroups } from "@/src/hooks/queries/useSupabaseGroups";
 import { Group } from "@/src/types";
+import { useUser } from "@clerk/clerk-expo";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useMemo } from "react";
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const CURRENT_USER_ID = "user-21"; // Geting user from Clerk
-
 export default function ChatGroupsList() {
+  const { user } = useUser();
   const router = useRouter();
+
+  // Fetch groups and memberships from Supabase
+  const { data: groups = [], isLoading: groupsLoading } = useSupabaseGroups();
+  const { data: groupMembers = [], isLoading: membersLoading } =
+    useSupabaseGroupMembers(user?.id || "");
 
   // Get groups user is a member of
   const userGroups = useMemo(() => {
-    const memberGroups = groupMembers
-      .filter((m) => m.user_id === CURRENT_USER_ID)
-      .map((m) => m.group_id);
+    const memberGroupIds = groupMembers.map((m) => m.group_id);
+    return groups.filter((g) => memberGroupIds.includes(g.id));
+  }, [groups, groupMembers]);
 
-    // Get unique groups from posts
-    const uniqueGroups = new Map<string, Group>();
-    posts.forEach((post) => {
-      if (memberGroups.includes(post.group.id)) {
-        uniqueGroups.set(post.group.id, post.group);
-      }
+  // Fetch last messages for user's groups
+  const groupIds = useMemo(() => userGroups.map((g) => g.id), [userGroups]);
+  const { data: lastMessages = [], isLoading: messagesLoading } =
+    useSupabaseGroupLastMessages(groupIds);
+
+  const isLoading = groupsLoading || membersLoading || messagesLoading;
+
+  // Sort groups by most recent message
+  const sortedGroups = useMemo(() => {
+    return [...userGroups].sort((a, b) => {
+      const aMessage = lastMessages.find((m) => m?.groupId === a.id);
+      const bMessage = lastMessages.find((m) => m?.groupId === b.id);
+
+      if (!aMessage && !bMessage) return 0;
+      if (!aMessage) return 1;
+      if (!bMessage) return -1;
+
+      const aTime = new Date(aMessage.timestamp || 0).getTime();
+      const bTime = new Date(bMessage.timestamp || 0).getTime();
+
+      return bTime - aTime; // Most recent first
     });
+  }, [userGroups, lastMessages]);
 
-    return Array.from(uniqueGroups.values());
-  }, []);
-
-  // Get last message and unread count for each group
+  // Get last message for a specific group
   const getGroupData = (groupId: string) => {
-    const groupMessages = messages.filter((m) => m.group_id === groupId);
+    const lastMessage = lastMessages.find((m) => m?.groupId === groupId);
 
-    if (groupMessages.length === 0) {
-      return { lastMessage: undefined, unreadCount: 0 };
-    }
-
-    // Sort by timestamp, most recent first
-    const sorted = [...groupMessages].sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
-
-    const lastMessage = {
-      text: sorted[0].message,
-      timestamp: sorted[0].created_at,
-      sender: sorted[0].user.name,
+    return {
+      lastMessage: lastMessage
+        ? {
+            text: lastMessage.message,
+            timestamp: lastMessage.timestamp,
+            sender: lastMessage.sender,
+          }
+        : undefined,
+      unreadCount: 0, // TODO: Implement unread count later
     };
-
-    // Mock unread count
-    const unreadCount = Math.floor(Math.random() * 5);
-
-    return { lastMessage, unreadCount };
   };
 
   const handleGroupPress = (group: Group) => {
@@ -78,10 +91,21 @@ export default function ChatGroupsList() {
     </View>
   );
 
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.container} edges={["bottom"]}>
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+          <Text style={styles.loadingText}>Loading chats...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container} edges={["bottom"]}>
       <FlatList
-        data={userGroups}
+        data={sortedGroups}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => {
           const { lastMessage, unreadCount } = getGroupData(item.id);
@@ -95,7 +119,7 @@ export default function ChatGroupsList() {
           );
         }}
         ListEmptyComponent={renderEmpty}
-        contentContainerStyle={userGroups.length === 0 && { flex: 1 }}
+        contentContainerStyle={sortedGroups.length === 0 && { flex: 1 }}
       />
     </SafeAreaView>
   );
@@ -105,6 +129,16 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 12,
+  },
+  loadingText: {
+    fontSize: 15,
+    color: COLORS.textSecondary,
   },
   emptyContainer: {
     flex: 1,

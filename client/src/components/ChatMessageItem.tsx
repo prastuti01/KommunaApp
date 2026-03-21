@@ -1,4 +1,5 @@
 import { COLORS } from "@/src/colors";
+import SupabaseImage from "@/src/components/SupabaseImage";
 import { GroupMessage } from "@/src/types";
 import { formatDistanceToNowStrict } from "date-fns";
 import React from "react";
@@ -9,8 +10,8 @@ type Props = {
   isMe: boolean;
   isMember: boolean;
   onReply: (msg: GroupMessage) => void;
-  showAvatar?: boolean; // Show avatar only for the last message in a group
-  showUsername?: boolean; // Show username only for the first message in a group
+  showAvatar?: boolean;
+  showUsername?: boolean;
 };
 
 export default function ChatMessageItem({
@@ -26,7 +27,7 @@ export default function ChatMessageItem({
       onLongPress={() => isMember && onReply(item)}
       style={[styles.messageRow, isMe && styles.myMessageRow]}
     >
-      {/* USER AVATAR (only for others and when showAvatar is true) */}
+      {/* USER AVATAR - Show for others on left */}
       {!isMe && (
         <View style={styles.avatarContainer}>
           {showAvatar ? (
@@ -75,17 +76,43 @@ export default function ChatMessageItem({
         )}
 
         {/* MESSAGE TEXT */}
-        <Text style={[styles.messageText, isMe && styles.myMessageText]}>
-          {item.message}
-        </Text>
+        {item.message && (
+          <Text style={[styles.messageText, isMe && styles.myMessageText]}>
+            {item.message}
+          </Text>
+        )}
+
+        {/* MESSAGE IMAGE */}
+        {item.image_url && (
+          <SupabaseImage path={item.image_url} style={styles.messageImage} />
+        )}
 
         {/* TIMESTAMP */}
         <Text style={[styles.time, isMe && styles.myTime]}>
-          {formatDistanceToNowStrict(new Date(item.created_at), {
+          {formatDistanceToNowStrict(new Date(item.created_at ?? Date.now()), {
             addSuffix: true,
           })}
         </Text>
       </View>
+
+      {/* AVATAR FOR MY MESSAGES (on the right side) */}
+      {isMe && (
+        <View style={styles.avatarContainer}>
+          {showAvatar ? (
+            item.user.image ? (
+              <Image source={{ uri: item.user.image }} style={styles.avatar} />
+            ) : (
+              <View style={[styles.avatar, styles.defaultAvatar]}>
+                <Text style={styles.avatarText}>
+                  {item.user.name.charAt(0).toUpperCase()}
+                </Text>
+              </View>
+            )
+          ) : (
+            <View style={styles.avatarPlaceholder} />
+          )}
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -102,7 +129,7 @@ const styles = StyleSheet.create({
   },
   avatarContainer: {
     width: 32,
-    marginRight: 8,
+    marginHorizontal: 8,
     alignItems: "center",
   },
   avatar: {
@@ -163,6 +190,12 @@ const styles = StyleSheet.create({
   },
   myMessageText: {
     color: "white",
+  },
+  messageImage: {
+    width: "100%",
+    height: 200,
+    borderRadius: 8,
+    marginTop: 8,
   },
   time: {
     fontSize: 11,
