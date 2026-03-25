@@ -27,7 +27,7 @@ export default function CommunitiesGrid({ communities }: CommunitiesGridProps) {
         <Pressable
           key={community.id}
           style={styles.communityCard}
-          //   onPress={() => router.push(`/community/${community.id}`)}
+          onPress={() => router.push(`/community/${community.id}`)}
         >
           <Image
             source={{
