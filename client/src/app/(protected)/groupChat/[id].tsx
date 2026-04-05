@@ -316,7 +316,7 @@ export default function GroupChatScreen() {
           {/* TEXT INPUT */}
           <TextInput
             placeholder="Type a message..."
-            placeholderTextColor="#9CA3AF"
+            placeholderTextColor="rgb(39, 44, 35)"
             value={text}
             onChangeText={setText}
             style={styles.input}
@@ -475,5 +475,6 @@ const styles = StyleSheet.create({
   },
   sendButtonDisabled: {
     opacity: 0.5,
+    backgroundColor: COLORS.secondary,
   },
 });
