@@ -150,7 +150,7 @@ function PollListItem({
 
             {streak && (streak.current_streak ?? 0) > 0 && (
               <View style={styles.streakBadge}>
-                <MaterialCommunityIcons name="fire" size={14} color="#FF6A00" />
+                <MaterialCommunityIcons name="fire" size={16} color="#FF6A00" />
                 <Text style={styles.streakText}>{streak.current_streak}</Text>
               </View>
             )}
@@ -297,9 +297,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   groupImage: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     marginRight: 5,
   },
   headerInfo: {
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
   },
   groupName: {
     fontWeight: "bold",
-    fontSize: 13,
+    fontSize: 18,
     color: "#3A3B3C",
   },
   streakBadge: {
@@ -320,30 +320,30 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   streakText: {
-    fontSize: 12,
+    fontSize: 16,
     color: "#FF6A00",
     fontWeight: "600",
   },
   timeText: {
     color: "grey",
-    fontSize: 13,
+    fontSize: 14,
   },
   authorName: {
-    fontSize: 13,
+    fontSize: 15,
     color: COLORS.primary,
     marginTop: 2,
   },
   joinButton: {
     marginLeft: "auto",
     backgroundColor: COLORS.button,
-    borderRadius: 10,
-    paddingVertical: 2,
-    paddingHorizontal: 7,
+    borderRadius: 16,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
   },
   joinButtonText: {
     color: "white",
     fontWeight: "bold",
-    fontSize: 13,
+    fontSize: 15,
   },
   pollHeader: {
     flexDirection: "row",
@@ -351,12 +351,12 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   pollIcon: {
-    marginRight: 6,
+    marginRight: 8,
   },
   question: {
     flex: 1,
     fontWeight: "bold",
-    fontSize: 17,
+    fontSize: 18,
     letterSpacing: 0.5,
     color: COLORS.textPrimary,
   },
@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
   },
   optionText: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 17,
     color: COLORS.textPrimary,
     fontWeight: "500",
   },
@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   percentage: {
-    fontSize: 14,
+    fontSize: 17,
     fontWeight: "600",
     color: COLORS.textSecondary,
   },
@@ -424,7 +424,7 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
   },
   totalVotes: {
-    fontSize: 13,
+    fontSize: 17,
     color: COLORS.textSecondary,
     marginTop: 8,
   },

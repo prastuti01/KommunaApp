@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flex: 1,
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: "600",
     color: COLORS.textPrimary,
     marginHorizontal: 12,
@@ -385,7 +385,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   emptySubtext: {
-    fontSize: 14,
+    fontSize: 16,
     color: COLORS.textSecondary,
     marginTop: 4,
   },
@@ -409,13 +409,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   replyLabel: {
-    fontSize: 13,
+    fontSize: 16,
     fontWeight: "600",
     color: COLORS.primary,
     marginBottom: 2,
   },
   replyMessage: {
-    fontSize: 14,
+    fontSize: 16,
     color: COLORS.textSecondary,
   },
   imagePreviewContainer: {
@@ -474,7 +474,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   sendButtonDisabled: {
-    opacity: 0.5,
+    opacity: 0.8,
     backgroundColor: COLORS.secondary,
   },
 });

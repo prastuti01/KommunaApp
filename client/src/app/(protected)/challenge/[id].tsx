@@ -241,7 +241,7 @@ export default function ChallengeDetailsScreen() {
 
                   <TextInput
                     placeholder="Share your progress..."
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor="rgb(39, 44, 35)"
                     value={entryContent}
                     onChangeText={setEntryContent}
                     multiline

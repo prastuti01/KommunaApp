@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 17,
     color: COLORS.textPrimary,
   },
   loadingContainer: {
@@ -345,12 +345,12 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: "700",
     color: COLORS.textPrimary,
   },
   sectionCount: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "600",
     color: COLORS.textSecondary,
     backgroundColor: COLORS.surface,
@@ -393,13 +393,13 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   name: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: "600",
     color: COLORS.textPrimary,
     flex: 1,
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: 16,
     color: COLORS.textSecondary,
   },
   joinButton: {
@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
   },
   joinText: {
     color: "white",
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "600",
   },
   joinedText: {

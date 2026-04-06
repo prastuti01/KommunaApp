@@ -21,7 +21,7 @@ export default function ProfileTabs({
       >
         <MaterialCommunityIcons
           name="post-outline"
-          size={20}
+          size={22}
           color={activeTab === "posts" ? COLORS.primary : COLORS.textSecondary}
         />
         <Text
@@ -40,7 +40,7 @@ export default function ProfileTabs({
       >
         <MaterialCommunityIcons
           name="comment-outline"
-          size={20}
+          size={22}
           color={
             activeTab === "comments" ? COLORS.primary : COLORS.textSecondary
           }
@@ -61,7 +61,7 @@ export default function ProfileTabs({
       >
         <Feather
           name="users"
-          size={20}
+          size={22}
           color={
             activeTab === "communities" ? COLORS.primary : COLORS.textSecondary
           }
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.primary,
   },
   tabText: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "500",
     color: COLORS.textSecondary,
   },
