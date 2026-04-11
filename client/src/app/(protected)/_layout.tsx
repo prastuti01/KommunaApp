@@ -108,7 +108,7 @@ export default function AppLayout() {
               }}
             >
               <Pressable onPress={() => router.back()} hitSlop={10}>
-                <AntDesign name="close" size={24} color="#727a6a" />
+                <AntDesign name="close" size={24} color="white" />
               </Pressable>
             </View>
           ),

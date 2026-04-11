@@ -3,9 +3,10 @@ import PollListItem from "@/src/components/PollListItem";
 import PostListItem from "@/src/components/PostItemList";
 import { useSupabaseGroupMembers } from "@/src/hooks/queries/useSupabaseGroupMembers";
 import { useSupabasePosts } from "@/src/hooks/queries/useSupabasePosts";
+import { Post } from "@/src/types";
 import { useUser } from "@clerk/clerk-expo";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import React from "react";
+import React, { useCallback, useMemo, useRef } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -15,56 +16,88 @@ import {
   View,
 } from "react-native";
 
-// Main home feed screen displaying all posts with pull-to-refresh using React Query
 export default function HomeScreen() {
   const { user } = useUser();
+  const flatListRef = useRef<FlatList>(null);
 
-  // Fetch posts from Supabase with React Query
   const {
-    data: posts = [],
+    data,
     isLoading,
     error,
     refetch,
     isRefetching,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
   } = useSupabasePosts();
 
-  // Fetch group memberships from Supabase
   const { data: groupMembers = [] } = useSupabaseGroupMembers(user?.id || "");
 
-  // Checks if user is a member of the given community
-  const isJoined = (groupId: string) => {
-    if (!user?.id) return false;
-    return groupMembers.some((m) => m.group_id === groupId);
-  };
-
-  // Renders individual post item with synced join status
-  const renderPost = ({ item }: { item: (typeof posts)[0] }) => {
-    // Use PollListItem if post has a poll
-    if (item.poll) {
-      return <PollListItem post={item} isJoined={isJoined(item.group.id)} />;
-    }
-
-    return <PostListItem post={item} isJoined={isJoined(item.group.id)} />;
-  };
-
-  // Renders empty state when there are no posts
-  const renderEmpty = () => (
-    <View style={styles.emptyContainer}>
-      <View style={styles.emptyIconContainer}>
-        <MaterialCommunityIcons
-          name="post-outline"
-          size={64}
-          color={COLORS.textSecondary}
-        />
-      </View>
-      <Text style={styles.emptyTitle}>No Posts Yet</Text>
-      <Text style={styles.emptySubtitle}>
-        Join communities and start sharing!
-      </Text>
-    </View>
+  // Stable Set of joined group IDs — only rebuilds when groupMembers changes
+  const joinedGroupIds = useMemo(
+    () => new Set(groupMembers.map((m) => m.group_id)),
+    [groupMembers],
   );
 
-  // Shows loading spinner while fetching initial posts
+  // Flatten pages — only rebuilds when data changes
+  const posts = useMemo(() => data?.pages.flat() ?? [], [data]);
+
+  // renderItem is stable as long as joinedGroupIds and userId don't change.
+  const renderPost = useCallback(
+    ({ item }: { item: Post }) => {
+      const isJoined = joinedGroupIds.has(item.group.id);
+      if (item.poll) {
+        return <PollListItem post={item} isJoined={isJoined} />;
+      }
+      return <PostListItem post={item} isJoined={isJoined} />;
+    },
+    [joinedGroupIds],
+  );
+
+  const handleEndReached = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) {
+      fetchNextPage();
+    }
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  // Stable key extractor - add fallback for safety
+  const keyExtractor = useCallback((item: Post) => {
+    return item.id || Math.random().toString();
+  }, []);
+
+  const renderFooter = useCallback(() => {
+    if (!isFetchingNextPage) return null;
+    return (
+      <View style={styles.footerLoader}>
+        <ActivityIndicator size="small" color={COLORS.primary} />
+      </View>
+    );
+  }, [isFetchingNextPage]);
+
+  const renderEmpty = useCallback(
+    () => (
+      <View style={styles.emptyContainer}>
+        <View style={styles.emptyIconContainer}>
+          <MaterialCommunityIcons
+            name="post-outline"
+            size={64}
+            color={COLORS.textSecondary}
+          />
+        </View>
+        <Text style={styles.emptyTitle}>No Posts Yet</Text>
+        <Text style={styles.emptySubtitle}>
+          Join communities and start sharing!
+        </Text>
+      </View>
+    ),
+    [],
+  );
+
+  // Handle refresh
+  const onRefresh = useCallback(() => {
+    refetch();
+  }, [refetch]);
+
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
@@ -74,7 +107,6 @@ export default function HomeScreen() {
     );
   }
 
-  // Shows error message if fetch failed
   if (error) {
     return (
       <View style={styles.errorContainer}>
@@ -85,6 +117,11 @@ export default function HomeScreen() {
         />
         <Text style={styles.errorTitle}>Oops! Something went wrong</Text>
         <Text style={styles.errorText}>{error.message}</Text>
+        <View style={styles.retryButton}>
+          <Text style={styles.retryButtonText} onPress={() => refetch()}>
+            Try Again
+          </Text>
+        </View>
       </View>
     );
   }
@@ -92,20 +129,36 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <FlatList
+        ref={flatListRef}
         data={posts}
-        keyExtractor={(item) => item.id}
+        keyExtractor={keyExtractor}
         renderItem={renderPost}
         contentContainerStyle={styles.contentContainer}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={() => refetch()}
+            onRefresh={onRefresh}
             tintColor={COLORS.primary}
             colors={[COLORS.primary]}
           />
         }
+        onEndReached={handleEndReached}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={renderFooter}
         ListEmptyComponent={renderEmpty}
+        // Performance optimizations
+        removeClippedSubviews={true}
+        maxToRenderPerBatch={8}
+        updateCellsBatchingPeriod={50}
+        windowSize={8}
+        initialNumToRender={10}
+        // For smoother scrolling
+        decelerationRate="fast"
+        // Keep items in memory
+        maintainVisibleContentPosition={{
+          minIndexForVisible: 0,
+        }}
       />
     </View>
   );
@@ -148,6 +201,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: COLORS.textSecondary,
     textAlign: "center",
+    marginBottom: 20,
+  },
+  retryButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: COLORS.primary,
+    borderRadius: 8,
+  },
+  retryButtonText: {
+    color: "white",
+    fontWeight: "bold",
+    fontSize: 16,
   },
   emptyContainer: {
     flex: 1,
@@ -164,6 +229,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 20,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   emptyTitle: {
     fontSize: 20,
@@ -176,5 +246,9 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textAlign: "center",
     lineHeight: 22,
+  },
+  footerLoader: {
+    paddingVertical: 20,
+    alignItems: "center",
   },
 });

@@ -1,7 +1,46 @@
 import { supabase } from "@/src/lib/supabase";
 import { Notification } from "@/src/types";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
+// Single shared real-time hook — call this ONCE at the app root level
+// (e.g. in your tab layout) so the subscription stays alive across screens.
+// It updates BOTH the notification list and the badge count in one place.
+export function useNotificationsRealtime(userId: string | undefined) {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!userId) return;
+
+    const channel = supabase
+      .channel(`notifications-${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*", // INSERT, UPDATE, DELETE
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${userId}`,
+        },
+        () => {
+          // Invalidate both queries in one place so badge and list always sync
+          queryClient.invalidateQueries({
+            queryKey: ["notifications", userId],
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["notifications-unread-count", userId],
+          });
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [userId, queryClient]);
+}
+
+// Fetches all notifications for a user — no real-time here, handled above
 export function useSupabaseNotifications(userId: string) {
   return useQuery({
     queryKey: ["notifications", userId],
@@ -29,11 +68,11 @@ export function useSupabaseNotifications(userId: string) {
       return notifications;
     },
     enabled: !!userId,
-    staleTime: 1000 * 30, // 30 seconds
+    staleTime: 1000 * 30,
   });
 }
 
-// Get unread count
+// Fetches just the unread count — used for the tab badge icon
 export function useSupabaseUnreadNotificationsCount(userId: string) {
   return useQuery({
     queryKey: ["notifications-unread-count", userId],
@@ -47,11 +86,9 @@ export function useSupabaseUnreadNotificationsCount(userId: string) {
         .eq("is_read", false);
 
       if (error) throw error;
-
       return count || 0;
     },
     enabled: !!userId,
-    staleTime: 1000 * 10, // 10 seconds - refresh more often
-    refetchInterval: 1000 * 30, // Auto-refetch every 30 seconds
+    staleTime: 1000 * 10,
   });
 }

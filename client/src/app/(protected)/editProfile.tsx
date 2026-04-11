@@ -213,7 +213,7 @@ export default function EditProfileScreen() {
             >
               <MaterialCommunityIcons
                 name="camera"
-                size={20}
+                size={18}
                 color={COLORS.primary}
               />
               <Text style={styles.changePhotoText}>Change Photo</Text>
@@ -297,7 +297,6 @@ export default function EditProfileScreen() {
   );
 }
 
-// ... keep all the existing styles
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -312,13 +311,13 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     color: "white",
-    fontSize: 24, // 20 → 24
+    fontSize: 24,
     fontWeight: "600",
   },
   saveText: {
     color: "white",
     fontWeight: "600",
-    fontSize: 22, // 16 → 18
+    fontSize: 22,
   },
   content: {
     padding: 20,
@@ -366,13 +365,13 @@ const styles = StyleSheet.create({
   changePhotoText: {
     color: COLORS.primary,
     fontWeight: "600",
-    fontSize: 18, // 15 → 17
+    fontSize: 18,
   },
   inputSection: {
     marginBottom: 24,
   },
   label: {
-    fontSize: 18, // 14 → 16
+    fontSize: 18,
     fontWeight: "600",
     color: "white",
     marginBottom: 8,
@@ -396,7 +395,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    fontSize: 18, // 16 → 18
+    fontSize: 18,
     color: COLORS.textPrimary,
   },
   disabledContainer: {
@@ -404,11 +403,11 @@ const styles = StyleSheet.create({
   },
   disabledText: {
     flex: 1,
-    fontSize: 18, // 16 → 18
+    fontSize: 18,
     color: COLORS.textSecondary,
   },
   hint: {
-    fontSize: 16, // 12 → 14
+    fontSize: 16,
     color: "rgba(255,255,255,0.7)",
     marginTop: 6,
     marginLeft: 4,
@@ -423,8 +422,8 @@ const styles = StyleSheet.create({
   },
   infoText: {
     flex: 1,
-    fontSize: 16, // 13 → 15
+    fontSize: 16,
     color: "white",
-    lineHeight: 20, // 18 → 20
+    lineHeight: 20,
   },
 });

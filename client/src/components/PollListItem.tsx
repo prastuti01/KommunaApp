@@ -1,14 +1,13 @@
 import { COLORS } from "@/src/colors";
 import { useJoinGroup } from "@/src/hooks/mutations/useGroupMutations";
 import { usePollVote } from "@/src/hooks/mutations/usePollMutations";
-import { useSupabaseUserStreak } from "@/src/hooks/queries/useSupabaseUserStreaks";
 import { useUserPollVote } from "@/src/hooks/queries/useUserPollVote";
 import { Post } from "@/src/types";
 import { useUser } from "@clerk/clerk-expo";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Link, useRouter } from "expo-router";
-import React, { memo } from "react";
+import React from "react";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useDeletePoll } from "../hooks/mutations/usePostMutations";
 import SupabaseImage from "./SupabaseImage";
@@ -20,7 +19,7 @@ type PollListItemProps = {
   isJoined?: boolean;
 };
 
-function PollListItem({
+export default function PollListItem({
   post,
   isDetailedPost,
   showJoinButton = true,
@@ -29,11 +28,13 @@ function PollListItem({
   const { user } = useUser();
   const router = useRouter();
 
-  // Fetch streak for this post's author
-  const { data: streak } = useSupabaseUserStreak(post.user.id);
+  const streak = post.streak ?? 0;
 
-  // Get user's vote on this poll
-  const { data: userVote } = useUserPollVote(post.poll?.id || "", user?.id);
+  // Get user's vote for this poll
+  const { data: userVote, isLoading: isLoadingVote } = useUserPollVote(
+    post.poll?.id || "",
+    user?.id,
+  );
 
   const pollVoteMutation = usePollVote();
   const joinMutation = useJoinGroup();
@@ -44,23 +45,24 @@ function PollListItem({
 
   // Calculate total votes
   const totalVotes = poll.options.reduce(
-    (sum, opt) => sum + (opt.votes_count || 0),
+    (sum, opt) => sum + (opt.votes_count ?? 0),
     0,
   );
 
-  // Check if poll has ended
-  const pollEnded = false; // You can add ends_at to poll type and check: isPast(new Date(poll.ends_at))
+  const hasVoted =
+    userVote !== null && userVote !== undefined && !isLoadingVote;
+  const pollEnded = false;
 
   const handleVote = async (optionId: string) => {
     if (!user?.id) {
       Alert.alert("Sign in required", "Please sign in to vote");
       return;
     }
-
     if (pollEnded) {
       Alert.alert("Poll Ended", "This poll has already ended");
       return;
     }
+    if (pollVoteMutation.isPending) return;
 
     try {
       await pollVoteMutation.mutateAsync({
@@ -68,7 +70,7 @@ function PollListItem({
         optionId,
         userId: user.id,
       });
-    } catch (error) {
+    } catch {
       Alert.alert("Error", "Failed to vote. Please try again.");
     }
   };
@@ -88,7 +90,7 @@ function PollListItem({
               groupId: post.group.id,
               userId: user.id,
             });
-          } catch (error) {
+          } catch {
             Alert.alert("Error", "Failed to join community.");
           }
         },
@@ -98,7 +100,6 @@ function PollListItem({
 
   const handleOptions = () => {
     if (!isOwner) return;
-
     Alert.alert("Poll Options", "", [
       {
         text: "Delete Poll",
@@ -119,11 +120,8 @@ function PollListItem({
                       userId: user!.id,
                     });
                     Alert.alert("Success", "Poll deleted successfully");
-                    // If on detail page, go back
-                    if (isDetailedPost) {
-                      router.back();
-                    }
-                  } catch (error) {
+                    if (isDetailedPost) router.back();
+                  } catch {
                     Alert.alert("Error", "Failed to delete poll");
                   }
                 },
@@ -138,9 +136,12 @@ function PollListItem({
 
   const PollContent = (
     <View style={styles.container}>
+      {/* Header */}
       <View style={styles.header}>
         <Image
-          source={{ uri: post.group.image || "https://via.placeholder.com/20" }}
+          source={{
+            uri: post.group.image || "https://via.placeholder.com/20",
+          }}
           style={styles.groupImage}
         />
 
@@ -148,10 +149,10 @@ function PollListItem({
           <View style={styles.headerRow}>
             <Text style={styles.groupName}>{post.group.name}</Text>
 
-            {streak && (streak.current_streak ?? 0) > 0 && (
+            {streak > 0 && (
               <View style={styles.streakBadge}>
                 <MaterialCommunityIcons name="fire" size={16} color="#FF6A00" />
-                <Text style={styles.streakText}>{streak.current_streak}</Text>
+                <Text style={styles.streakText}>{streak}</Text>
               </View>
             )}
 
@@ -167,7 +168,6 @@ function PollListItem({
           )}
         </View>
 
-        {/* Show options menu if owner, otherwise show join button */}
         {isOwner ? (
           <Pressable onPress={handleOptions} hitSlop={10}>
             <Feather
@@ -183,7 +183,7 @@ function PollListItem({
         ) : null}
       </View>
 
-      {/* Poll Question */}
+      {/* Poll question */}
       <View style={styles.pollHeader}>
         <MaterialCommunityIcons
           name="poll"
@@ -194,13 +194,12 @@ function PollListItem({
         <Text style={styles.question}>{poll.question}</Text>
       </View>
 
-      {/* Poll Options */}
+      {/* Poll options */}
       <View style={styles.optionsContainer}>
         {poll.options.map((option) => {
-          const votes = option.votes_count || 0;
+          const votes = option.votes_count ?? 0;
           const percentage = totalVotes > 0 ? (votes / totalVotes) * 100 : 0;
           const isSelected = userVote === option.id;
-          const hasVoted = !!userVote;
 
           return (
             <Pressable
@@ -213,7 +212,6 @@ function PollListItem({
                 isSelected && styles.optionSelected,
               ]}
             >
-              {/* Progress bar background */}
               {hasVoted && (
                 <View
                   style={[
@@ -224,7 +222,6 @@ function PollListItem({
                 />
               )}
 
-              {/* Option content */}
               <View style={styles.optionContent}>
                 {option.image_url && (
                   <SupabaseImage
@@ -266,7 +263,6 @@ function PollListItem({
         })}
       </View>
 
-      {/* Total votes */}
       <Text style={styles.totalVotes}>
         {totalVotes} {totalVotes === 1 ? "vote" : "votes"}
         {pollEnded && " • Poll ended"}
@@ -274,8 +270,8 @@ function PollListItem({
     </View>
   );
 
-  // Wrap in Pressable via asChild so Link will let post have full width layout
   if (isDetailedPost) return PollContent;
+
   return (
     <Link href={`/post/${post.id}`} asChild>
       <Pressable style={{ width: "100%" }}>{PollContent}</Pressable>
@@ -289,7 +285,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     gap: 7,
     borderBottomColor: COLORS.border,
-    borderBottomWidth: 0.5,
+    borderBottomWidth: 0.8,
     backgroundColor: "white",
   },
   header: {
@@ -429,5 +425,3 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
 });
-
-export default memo(PollListItem);

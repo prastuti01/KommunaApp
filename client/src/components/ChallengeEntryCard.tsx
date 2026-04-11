@@ -25,78 +25,123 @@ type ChallengeEntry = {
 
 type Props = {
   entry: ChallengeEntry;
+  challengeId: string;
   onDelete?: () => void;
+  // rank is 1-based position in the leaderboard (1 = winner, 2 = 2nd, 3 = 3rd)
+  // only passed when challenge has ended
+  rank?: number;
+  isWinner?: boolean;
+  isExpired?: boolean;
 };
 
-export default function ChallengeEntryCard({ entry, onDelete }: Props) {
+// Returns medal emoji and colour for rank 1/2/3
+function getRankStyle(rank: number): {
+  emoji: string;
+  color: string;
+  bg: string;
+} {
+  if (rank === 1) return { emoji: "🥇", color: "#B8860B", bg: "#FEF9E7" };
+  if (rank === 2) return { emoji: "🥈", color: "#6B7280", bg: "#F3F4F6" };
+  if (rank === 3) return { emoji: "🥉", color: "#92400E", bg: "#FEF3C7" };
+  return {
+    emoji: `#${rank}`,
+    color: COLORS.textSecondary,
+    bg: COLORS.background,
+  };
+}
+
+export default function ChallengeEntryCard({
+  entry,
+  challengeId,
+  onDelete,
+  rank,
+  isWinner = false,
+  isExpired = false,
+}: Props) {
   const { user } = useUser();
   const voteMutation = useVoteChallengeEntry();
 
-  // Get user's current vote from database
   const { data: currentVote } = useSupabaseChallengeEntryVote(
     entry.id,
     user?.id,
   );
 
   const isOwner = user?.id === entry.user_id;
+  const rankStyle = rank ? getRankStyle(rank) : null;
 
   const handleVote = async (voteType: "up" | "down") => {
-    // console.log("Vote clicked:", voteType, "Entry ID:", entry.id);
+    if (isExpired) {
+      Alert.alert("Voting ended", "This challenge has already ended");
+      return;
+    }
 
     if (!user?.id) {
       Alert.alert("Sign in required", "Please sign in to vote");
       return;
     }
 
-    // console.log("User ID:", user.id, "Current vote:", currentVote);
-
     try {
-      const result = await voteMutation.mutateAsync({
+      await voteMutation.mutateAsync({
         entryId: entry.id,
         userId: user.id,
         voteType,
+        challengeId,
       });
-      // console.log(":) Vote result:", result);
-    } catch (error) {
-      console.error(":( Vote error:", error);
+    } catch {
       Alert.alert("Error", "Failed to vote");
     }
   };
 
   const handleDelete = () => {
-    if (onDelete) {
-      Alert.alert(
-        "Delete Entry",
-        "Are you sure you want to delete this entry?",
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Delete",
-            style: "destructive",
-            onPress: () => {
-              console.log("🗑️ Executing delete...");
-              onDelete();
-            },
-          },
-        ],
-      );
-    } else {
-      console.log(":( onDelete is undefined");
-    }
+    if (!onDelete) return;
+    Alert.alert("Delete Entry", "Are you sure you want to delete this entry?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: onDelete },
+    ]);
   };
 
   return (
-    <View style={styles.container}>
-      {/* User Info */}
+    <View
+      style={[
+        styles.container,
+        isWinner && styles.winnerContainer,
+        rankStyle && { backgroundColor: rankStyle.bg },
+      ]}
+    >
+      {/* Rank badge — shown when challenge has ended */}
+      {rank && rankStyle && (
+        <View style={[styles.rankBadge, { borderColor: rankStyle.color }]}>
+          <Text style={[styles.rankEmoji]}>{rankStyle.emoji}</Text>
+          <Text style={[styles.rankText, { color: rankStyle.color }]}>
+            {rank === 1
+              ? "Winner"
+              : rank === 2
+                ? "2nd Place"
+                : rank === 3
+                  ? "3rd Place"
+                  : `#${rank}`}
+          </Text>
+        </View>
+      )}
+
+      {/* Winner crown glow bar */}
+      {isWinner && <View style={styles.winnerBar} />}
+
+      {/* Entry header */}
       <View style={styles.header}>
         <Image
           source={{
             uri: entry.user.image || "https://via.placeholder.com/40",
           }}
-          style={styles.avatar}
+          style={[styles.avatar, isWinner && styles.winnerAvatar]}
         />
         <View style={styles.userInfo}>
-          <Text style={styles.userName}>{entry.user.name}</Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.userName}>{entry.user.name}</Text>
+            {isWinner && (
+              <MaterialCommunityIcons name="crown" size={16} color="#F59E0B" />
+            )}
+          </View>
           <Text style={styles.timestamp}>
             {formatDistanceToNowStrict(new Date(entry.created_at))} ago
           </Text>
@@ -113,18 +158,14 @@ export default function ChallengeEntryCard({ entry, onDelete }: Props) {
         )}
       </View>
 
-      {/* Content */}
       {entry.content && <Text style={styles.content}>{entry.content}</Text>}
 
-      {/* Image */}
       {entry.image_url && (
         <SupabaseImage path={entry.image_url} style={styles.image} />
       )}
 
-      {/*  Votes */}
       <View style={styles.footer}>
         <View style={styles.voteContainer}>
-          {/* Upvote */}
           <Pressable
             onPress={() => handleVote("up")}
             disabled={voteMutation.isPending}
@@ -143,7 +184,6 @@ export default function ChallengeEntryCard({ entry, onDelete }: Props) {
 
           <Text style={styles.voteCount}>{entry.votes ?? 0}</Text>
 
-          {/* Downvote */}
           <Pressable
             onPress={() => handleVote("down")}
             disabled={voteMutation.isPending}
@@ -160,6 +200,18 @@ export default function ChallengeEntryCard({ entry, onDelete }: Props) {
             />
           </Pressable>
         </View>
+
+        {/* Vote tally pill — shown when ranked */}
+        {rank && (
+          <View style={styles.votePill}>
+            <MaterialCommunityIcons
+              name="thumb-up"
+              size={13}
+              color={COLORS.primary}
+            />
+            <Text style={styles.votePillText}>{entry.votes ?? 0} votes</Text>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -173,13 +225,45 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 12,
     shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 1,
-    },
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 2,
     elevation: 1,
+    overflow: "hidden",
+  },
+  winnerContainer: {
+    borderWidth: 2,
+    borderColor: "#F59E0B",
+    shadowColor: "#F59E0B",
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  winnerBar: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+    backgroundColor: "#F59E0B",
+  },
+  rankBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 10,
+    gap: 5,
+  },
+  rankEmoji: {
+    fontSize: 15,
+  },
+  rankText: {
+    fontSize: 13,
+    fontWeight: "700",
   },
   header: {
     flexDirection: "row",
@@ -192,8 +276,17 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     marginRight: 12,
   },
+  winnerAvatar: {
+    borderWidth: 2,
+    borderColor: "#F59E0B",
+  },
   userInfo: {
     flex: 1,
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
   },
   userName: {
     fontSize: 15,
@@ -220,6 +313,7 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
   },
   voteContainer: {
     flexDirection: "row",
@@ -237,5 +331,19 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     minWidth: 30,
     textAlign: "center",
+  },
+  votePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: COLORS.background,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  votePillText: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    fontWeight: "500",
   },
 });

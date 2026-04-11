@@ -1,544 +1,349 @@
 import { COLORS } from "@/src/colors";
-import ChallengeEntryCard from "@/src/components/ChallengeEntryCard";
-import {
-  useDeleteChallengeEntry,
-  useSubmitChallengeEntry,
-  useUpdateChallengeEntry,
-} from "@/src/hooks/mutations/useChallengeEntryMutations";
-import {
-  useSupabaseChallengeEntries,
-  useSupabaseChallengeEntriesCount,
-  useSupabaseUserChallengeEntry,
-} from "@/src/hooks/queries/useSupabaseChallengeEntries";
-import { useSupabaseChallenges } from "@/src/hooks/queries/useSupabaseChallenges";
+import SupabaseImage from "@/src/components/SupabaseImage";
+import { useVoteChallengeEntry } from "@/src/hooks/mutations/useChallengeEntryMutations";
+import { useSupabaseChallengeEntryVote } from "@/src/hooks/queries/useSupabaseChallengeEntryVote";
 import { useUser } from "@clerk/clerk-expo";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { formatDistanceToNowStrict, isPast } from "date-fns";
-import * as ImagePicker from "expo-image-picker";
-import { router, useLocalSearchParams } from "expo-router";
-import React, { useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { formatDistanceToNowStrict } from "date-fns";
+import React from "react";
+import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 
-export default function ChallengeDetailsScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+type ChallengeEntry = {
+  id: string;
+  challenge_id: string;
+  user_id: string;
+  content: string;
+  image_url: string | null;
+  votes: number;
+  created_at: string;
+  user: {
+    id: string;
+    name: string;
+    image: string | null;
+  };
+};
+
+type Props = {
+  entry: ChallengeEntry;
+  challengeId: string;
+  onDelete?: () => void;
+  // rank is 1-based position in the leaderboard (1 = winner, 2 = 2nd, 3 = 3rd)
+  // only passed when challenge has ended
+  rank?: number;
+  isWinner?: boolean;
+  isExpired?: boolean;
+};
+
+// Returns medal emoji and colour for rank 1/2/3
+function getRankStyle(rank: number): {
+  emoji: string;
+  color: string;
+  bg: string;
+} {
+  if (rank === 1) return { emoji: "🥇", color: "#B8860B", bg: "#FEF9E7" };
+  if (rank === 2) return { emoji: "🥈", color: "#6B7280", bg: "#F3F4F6" };
+  if (rank === 3) return { emoji: "🥉", color: "#92400E", bg: "#FEF3C7" };
+  return {
+    emoji: `#${rank}`,
+    color: COLORS.textSecondary,
+    bg: COLORS.background,
+  };
+}
+
+export default function ChallengeEntryCard({
+  entry,
+  challengeId,
+  onDelete,
+  rank,
+  isWinner = false,
+  isExpired = false,
+}: Props) {
   const { user } = useUser();
+  const voteMutation = useVoteChallengeEntry();
 
-  const [entryContent, setEntryContent] = useState("");
-  const [entryImage, setEntryImage] = useState<string | null>(null);
+  const { data: currentVote } = useSupabaseChallengeEntryVote(
+    entry.id,
+    user?.id,
+  );
 
-  // Queries
-  const { data: challenges = [] } = useSupabaseChallenges();
-  const { data: entries = [], isLoading: entriesLoading } =
-    useSupabaseChallengeEntries(id);
-  const { data: entriesCount = 0 } = useSupabaseChallengeEntriesCount(id);
-  const { data: userEntry } = useSupabaseUserChallengeEntry(id, user?.id);
+  const isOwner = user?.id === entry.user_id;
+  const rankStyle = rank ? getRankStyle(rank) : null;
 
-  // Mutations
-  const submitMutation = useSubmitChallengeEntry();
-  const updateMutation = useUpdateChallengeEntry();
-  const deleteMutation = useDeleteChallengeEntry();
-
-  const challenge = challenges.find((c) => c.id === id);
-
-  const isExpired = challenge ? isPast(new Date(challenge.end_date)) : false;
-  const timeRemaining = challenge
-    ? formatDistanceToNowStrict(new Date(challenge.end_date), {
-        addSuffix: false,
-      })
-    : "";
-
-  const pickImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Permission Required", "Please allow access to your photos.");
+  const handleVote = async (voteType: "up" | "down") => {
+    if (isExpired) {
+      Alert.alert("Voting ended", "This challenge has already ended");
       return;
     }
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: "images",
-      allowsEditing: true,
-      aspect: [4, 3],
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets[0]) {
-      setEntryImage(result.assets[0].uri);
-    }
-  };
-
-  const handleSubmitEntry = async () => {
     if (!user?.id) {
-      Alert.alert("Sign in required", "Please sign in to submit an entry");
-      return;
-    }
-
-    if (!entryContent.trim() && !entryImage) {
-      Alert.alert("Entry Required", "Please add content or an image");
+      Alert.alert("Sign in required", "Please sign in to vote");
       return;
     }
 
     try {
-      if (userEntry) {
-        // Update existing entry
-        await updateMutation.mutateAsync({
-          entryId: userEntry.id,
-          challengeId: id,
-          userId: user.id,
-          content: entryContent.trim(),
-          imageUrl: entryImage || undefined,
-        });
-        Alert.alert("Success!", "Your entry has been updated! 🎉");
-      } else {
-        // Create new entry
-        await submitMutation.mutateAsync({
-          challengeId: id,
-          userId: user.id,
-          content: entryContent.trim(),
-          imageUrl: entryImage || undefined,
-        });
-        Alert.alert("Success!", "Your entry has been submitted! 🎉");
-      }
-
-      // Clear fields after successful submission
-      setEntryContent("");
-      setEntryImage(null);
-    } catch (error) {
-      console.error("Submit error:", error);
-      Alert.alert("Error", "Failed to submit entry");
-    }
-  };
-
-  const handleDeleteEntry = async (entryId: string) => {
-    // console.log(" DeleteEntry called:", entryId, "User:", user?.id);
-
-    if (!user?.id) {
-      // console.log("No user ID");
-      return;
-    }
-
-    try {
-      await deleteMutation.mutateAsync({
-        entryId,
-        challengeId: id,
+      await voteMutation.mutateAsync({
+        entryId: entry.id,
         userId: user.id,
+        voteType,
+        challengeId,
       });
-      // console.log("Delete successful");
-    } catch (error) {
-      console.error(":( Delete error:", error);
-      Alert.alert("Error", "Failed to delete entry");
+    } catch {
+      Alert.alert("Error", "Failed to vote");
     }
   };
 
-  if (!challenge) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-        <Text style={styles.loadingText}>Loading challenge...</Text>
-      </View>
-    );
-  }
+  const handleDelete = () => {
+    if (!onDelete) return;
+    Alert.alert("Delete Entry", "Are you sure you want to delete this entry?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: onDelete },
+    ]);
+  };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        isWinner && styles.winnerContainer,
+        rankStyle && { backgroundColor: rankStyle.bg },
+      ]}
+    >
+      {/* Rank badge — shown when challenge has ended */}
+      {rank && rankStyle && (
+        <View style={[styles.rankBadge, { borderColor: rankStyle.color }]}>
+          <Text style={[styles.rankEmoji]}>{rankStyle.emoji}</Text>
+          <Text style={[styles.rankText, { color: rankStyle.color }]}>
+            {rank === 1
+              ? "Winner"
+              : rank === 2
+                ? "2nd Place"
+                : rank === 3
+                  ? "3rd Place"
+                  : `#${rank}`}
+          </Text>
+        </View>
+      )}
+
+      {/* Winner crown glow bar */}
+      {isWinner && <View style={styles.winnerBar} />}
+
+      {/* Entry header */}
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={10}>
-          <MaterialCommunityIcons name="arrow-left" size={24} color="white" />
-        </Pressable>
-        <Text style={styles.headerTitle}>Challenge</Text>
-        <View style={{ width: 24 }} />
+        <Image
+          source={{
+            uri: entry.user.image || "https://via.placeholder.com/40",
+          }}
+          style={[styles.avatar, isWinner && styles.winnerAvatar]}
+        />
+        <View style={styles.userInfo}>
+          <View style={styles.nameRow}>
+            <Text style={styles.userName}>{entry.user.name}</Text>
+            {isWinner && (
+              <MaterialCommunityIcons name="crown" size={16} color="#F59E0B" />
+            )}
+          </View>
+          <Text style={styles.timestamp}>
+            {formatDistanceToNowStrict(new Date(entry.created_at))} ago
+          </Text>
+        </View>
+
+        {isOwner && onDelete && (
+          <Pressable onPress={handleDelete} hitSlop={10}>
+            <MaterialCommunityIcons
+              name="delete-outline"
+              size={20}
+              color="#DC2626"
+            />
+          </Pressable>
+        )}
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={{ flex: 1 }}
-      >
-        <FlatList
-          data={entries}
-          keyExtractor={(item: any) => item.id}
-          renderItem={({ item }) => {
-            const isOwner = item.user_id === user?.id;
-            console.log("🔍 Rendering entry:", item.id, "isOwner:", isOwner);
+      {entry.content && <Text style={styles.content}>{entry.content}</Text>}
 
-            return (
-              <ChallengeEntryCard
-                entry={item}
-                onDelete={
-                  isOwner ? () => handleDeleteEntry(item.id) : undefined
-                }
-              />
-            );
-          }}
-          ListHeaderComponent={
-            <>
-              {/* Challenge Info */}
-              <View style={styles.challengeInfo}>
-                <View style={styles.iconContainer}>
-                  <MaterialCommunityIcons
-                    name="trophy"
-                    size={32}
-                    color={isExpired ? "#9CA3AF" : "#F59E0B"}
-                  />
-                </View>
-                <Text style={styles.challengeTitle}>{challenge.title}</Text>
-                {challenge.description && (
-                  <Text style={styles.challengeDescription}>
-                    {challenge.description}
-                  </Text>
-                )}
-                <View style={styles.metaRow}>
-                  <MaterialCommunityIcons
-                    name="clock-outline"
-                    size={16}
-                    color={COLORS.textSecondary}
-                  />
-                  <Text style={styles.metaText}>
-                    {isExpired ? "Ended" : `${timeRemaining} left`}
-                  </Text>
-                  <Text style={styles.separator}>•</Text>
-                  <MaterialCommunityIcons
-                    name="account-group"
-                    size={16}
-                    color={COLORS.textSecondary}
-                  />
-                  <Text style={styles.metaText}>
-                    {entriesCount} {entriesCount === 1 ? "entry" : "entries"}
-                  </Text>
-                </View>
+      {entry.image_url && (
+        <SupabaseImage path={entry.image_url} style={styles.image} />
+      )}
 
-                {isExpired && (
-                  <View style={styles.expiredBanner}>
-                    <MaterialCommunityIcons
-                      name="information"
-                      size={16}
-                      color="#DC2626"
-                    />
-                    <Text style={styles.expiredText}>
-                      This challenge has ended
-                    </Text>
-                  </View>
-                )}
-              </View>
+      <View style={styles.footer}>
+        <View style={styles.voteContainer}>
+          <Pressable
+            onPress={() => handleVote("up")}
+            disabled={voteMutation.isPending}
+            hitSlop={10}
+          >
+            <MaterialCommunityIcons
+              name={
+                currentVote === "up" ? "arrow-up-bold" : "arrow-up-bold-outline"
+              }
+              size={20}
+              color={
+                currentVote === "up" ? COLORS.primary : COLORS.textSecondary
+              }
+            />
+          </Pressable>
 
-              {/* Submit Entry Section */}
-              {!isExpired && (
-                <View style={styles.submitSection}>
-                  <Text style={styles.sectionTitle}>
-                    {userEntry ? "Update Your Entry" : "Submit Your Entry"}
-                  </Text>
+          <Text style={styles.voteCount}>{entry.votes ?? 0}</Text>
 
-                  <TextInput
-                    placeholder="Share your progress..."
-                    placeholderTextColor="rgb(39, 44, 35)"
-                    value={entryContent}
-                    onChangeText={setEntryContent}
-                    multiline
-                    style={styles.textInput}
-                    maxLength={200}
-                  />
+          <Pressable
+            onPress={() => handleVote("down")}
+            disabled={voteMutation.isPending}
+            hitSlop={10}
+          >
+            <MaterialCommunityIcons
+              name={
+                currentVote === "down"
+                  ? "arrow-down-bold"
+                  : "arrow-down-bold-outline"
+              }
+              size={20}
+              color={currentVote === "down" ? "#DC2626" : COLORS.textSecondary}
+            />
+          </Pressable>
+        </View>
 
-                  {entryImage && (
-                    <View style={styles.imagePreview}>
-                      <Image
-                        source={{ uri: entryImage }}
-                        style={styles.previewImage}
-                      />
-                      <Pressable
-                        onPress={() => setEntryImage(null)}
-                        style={styles.removeImageButton}
-                      >
-                        <MaterialCommunityIcons
-                          name="close"
-                          size={20}
-                          color="white"
-                        />
-                      </Pressable>
-                    </View>
-                  )}
-
-                  <View style={styles.submitActions}>
-                    <Pressable onPress={pickImage} style={styles.imageButton}>
-                      <MaterialCommunityIcons
-                        name="image-plus"
-                        size={20}
-                        color={COLORS.primary}
-                      />
-                      <Text style={styles.imageButtonText}>Add Photo</Text>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={handleSubmitEntry}
-                      disabled={
-                        submitMutation.isPending || updateMutation.isPending
-                      }
-                      style={styles.submitButton}
-                    >
-                      {submitMutation.isPending || updateMutation.isPending ? (
-                        <ActivityIndicator color="white" size="small" />
-                      ) : (
-                        <>
-                          <MaterialCommunityIcons
-                            name="send"
-                            size={18}
-                            color="white"
-                          />
-                          <Text style={styles.submitButtonText}>
-                            {userEntry ? "Update Entry" : "Submit Entry"}
-                          </Text>
-                        </>
-                      )}
-                    </Pressable>
-                  </View>
-                </View>
-              )}
-
-              {/* Entries List Header */}
-              <View style={styles.entriesHeader}>
-                <Text style={styles.entriesTitle}>Participant Entries</Text>
-                <Text style={styles.entriesCount}>{entriesCount}</Text>
-              </View>
-            </>
-          }
-          ListEmptyComponent={
-            !entriesLoading ? (
-              <View style={styles.emptyState}>
-                <MaterialCommunityIcons
-                  name="trophy-outline"
-                  size={48}
-                  color={COLORS.textSecondary}
-                />
-                <Text style={styles.emptyTitle}>No entries yet</Text>
-                <Text style={styles.emptySubtitle}>
-                  Be the first to submit your entry!
-                </Text>
-              </View>
-            ) : null
-          }
-          contentContainerStyle={styles.listContent}
-        />
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        {/* Vote tally pill — shown when ranked */}
+        {rank && (
+          <View style={styles.votePill}>
+            <MaterialCommunityIcons
+              name="thumb-up"
+              size={13}
+              color={COLORS.primary}
+            />
+            <Text style={styles.votePillText}>{entry.votes ?? 0} votes</Text>
+          </View>
+        )}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 12,
-  },
-  loadingText: {
-    fontSize: 15,
-    color: COLORS.textSecondary,
-  },
-  header: {
-    height: 56,
-    backgroundColor: COLORS.headerMain,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 15,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "white",
-  },
-  challengeInfo: {
     backgroundColor: "white",
-    padding: 20,
-    alignItems: "center",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  iconContainer: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: "#FEF3C7",
-    justifyContent: "center",
-    alignItems: "center",
+    marginHorizontal: 15,
     marginBottom: 12,
-  },
-  challengeTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: COLORS.textPrimary,
-    marginBottom: 8,
-    textAlign: "center",
-  },
-  challengeDescription: {
-    fontSize: 15,
-    color: COLORS.textSecondary,
-    textAlign: "center",
-    marginBottom: 16,
-    lineHeight: 22,
-  },
-  metaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  metaText: {
-    fontSize: 14,
-    color: COLORS.textSecondary,
-  },
-  separator: {
-    color: COLORS.textSecondary,
-    marginHorizontal: 4,
-  },
-  expiredBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FEE2E2",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
-    gap: 6,
-    marginTop: 12,
-  },
-  expiredText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#DC2626",
-  },
-  submitSection: {
-    backgroundColor: "white",
-    padding: 15,
-    marginTop: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: COLORS.textPrimary,
-    marginBottom: 12,
-  },
-  textInput: {
-    backgroundColor: COLORS.background,
+    padding: 14,
     borderRadius: 12,
-    padding: 12,
-    fontSize: 15,
-    color: COLORS.textPrimary,
-    minHeight: 80,
-    textAlignVertical: "top",
-    marginBottom: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+    overflow: "hidden",
   },
-  imagePreview: {
-    position: "relative",
-    marginBottom: 12,
+  winnerContainer: {
+    borderWidth: 2,
+    borderColor: "#F59E0B",
+    shadowColor: "#F59E0B",
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
   },
-  previewImage: {
-    width: "100%",
-    height: 200,
-    borderRadius: 12,
-  },
-  removeImageButton: {
+  winnerBar: {
     position: "absolute",
-    top: 8,
-    right: 8,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: "center",
-    alignItems: "center",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+    backgroundColor: "#F59E0B",
   },
-  submitActions: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  imageButton: {
+  rankBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: COLORS.background,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-    gap: 8,
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
-  },
-  imageButtonText: {
-    color: COLORS.primary,
-    fontWeight: "600",
-    fontSize: 14,
-  },
-  submitButton: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: COLORS.primary,
-    paddingVertical: 10,
-    borderRadius: 12,
-    gap: 8,
-  },
-  submitButtonText: {
-    color: "white",
-    fontWeight: "600",
-    fontSize: 14,
-  },
-  entriesHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    backgroundColor: "white",
-    marginTop: 8,
-  },
-  entriesTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: COLORS.textPrimary,
-  },
-  entriesCount: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: COLORS.textSecondary,
-    backgroundColor: COLORS.surface,
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderRadius: 20,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 12,
+    marginBottom: 10,
+    gap: 5,
   },
-  emptyState: {
-    paddingVertical: 60,
+  rankEmoji: {
+    fontSize: 15,
+  },
+  rankText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  header: {
+    flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 40,
+    marginBottom: 12,
   },
-  emptyTitle: {
-    fontSize: 18,
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    marginRight: 12,
+  },
+  winnerAvatar: {
+    borderWidth: 2,
+    borderColor: "#F59E0B",
+  },
+  userInfo: {
+    flex: 1,
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  userName: {
+    fontSize: 15,
     fontWeight: "600",
     color: COLORS.textPrimary,
-    marginTop: 16,
-    marginBottom: 8,
+    marginBottom: 2,
   },
-  emptySubtitle: {
-    fontSize: 15,
+  timestamp: {
+    fontSize: 13,
     color: COLORS.textSecondary,
+  },
+  content: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: COLORS.textPrimary,
+    marginBottom: 12,
+  },
+  image: {
+    width: "100%",
+    height: 250,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  voteContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    gap: 8,
+  },
+  voteCount: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: COLORS.textPrimary,
+    minWidth: 30,
     textAlign: "center",
   },
-  listContent: {
-    paddingBottom: 20,
-    flexGrow: 1,
+  votePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: COLORS.background,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  votePillText: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    fontWeight: "500",
   },
 });
