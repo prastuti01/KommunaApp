@@ -279,6 +279,7 @@ export default function CreateScreen() {
       Alert.alert("Error", "Failed to create post. Please try again.");
     }
   };
+
   // Returns true only when the form has enough data to submit
   const canPost = () => {
     if (mode === "post") {

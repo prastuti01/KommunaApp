@@ -52,6 +52,10 @@ function PostListItem({
   const currentVote = voteStatus ?? null;
   const isOwner = post.user.id === user?.id;
 
+  const handleGoToCommunity = () => {
+    router.push(`/community/${post.group.id}`);
+  };
+
   const handleUpvote = async () => {
     if (!user?.id) {
       Alert.alert("Sign in required", "Please sign in to vote");
@@ -134,9 +138,17 @@ function PostListItem({
     ]);
   };
 
+  // Replace the existing handleOptions function with this:
+
   const handleOptions = () => {
     if (!isOwner) return;
     Alert.alert("Post Options", "", [
+      {
+        text: "Edit Post",
+        onPress: () => {
+          router.push(`/edit-post/${post.id}` as any);
+        },
+      },
       {
         text: "Delete Post",
         style: "destructive",
@@ -173,16 +185,19 @@ function PostListItem({
   const PostContent = (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Image
-          source={{
-            uri: post.group.image || "https://via.placeholder.com/20",
-          }}
-          style={styles.groupImage}
-        />
-
+        <Pressable onPress={handleGoToCommunity} hitSlop={10}>
+          <Image
+            source={{
+              uri: post.group.image || "https://via.placeholder.com/20",
+            }}
+            style={styles.groupImage}
+          />
+        </Pressable>
         <View style={styles.headerInfo}>
           <View style={styles.headerRow}>
-            <Text style={styles.groupName}>{post.group.name}</Text>
+            <Pressable onPress={handleGoToCommunity}>
+              <Text style={styles.groupName}>{post.group.name}</Text>
+            </Pressable>
 
             {streak > 0 && (
               <View style={styles.streakBadge}>

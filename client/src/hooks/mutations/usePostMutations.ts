@@ -321,6 +321,116 @@ export function useDeletePost() {
   });
 }
 
+export function useEditPost() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      postId,
+      userId,
+      title,
+      description,
+      imageUri,
+      deleteImage = false,
+    }: {
+      postId: string;
+      userId: string;
+      title: string;
+      description?: string;
+      imageUri?: string | null;
+      deleteImage?: boolean;
+    }) => {
+      // Verify ownership
+      const { data: post, error: checkError } = await supabase
+        .from("posts")
+        .select("user_id, image_url")
+        .eq("id", postId)
+        .single();
+
+      if (checkError || !post || post.user_id !== userId) {
+        throw new Error("You don't have permission to edit this post");
+      }
+
+      let storagePath: string | null = post.image_url;
+
+      // Handle image changes
+      if (deleteImage) {
+        if (post.image_url) {
+          await supabase.storage.from("post-images").remove([post.image_url]);
+        }
+        storagePath = null;
+      } else if (imageUri && imageUri !== post.image_url) {
+        storagePath = await uploadImage(imageUri);
+        if (post.image_url) {
+          await supabase.storage.from("post-images").remove([post.image_url]);
+        }
+      }
+
+      // Update the post
+      const { data: updatedPost, error } = await supabase
+        .from("posts")
+        .update({
+          title,
+          description: description || null,
+          image_url: storagePath,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", postId)
+        .eq("user_id", userId)
+        .select()
+        .single();
+
+      if (error) throw error;
+      return updatedPost;
+    },
+
+    onMutate: async ({ postId, title, description, imageUri, deleteImage }) => {
+      await queryClient.cancelQueries({ queryKey: ["posts"] });
+      await queryClient.cancelQueries({ queryKey: ["post", postId] });
+
+      const prevPosts = queryClient.getQueryData(["posts"]);
+      const prevPost = queryClient.getQueryData(["post", postId]);
+
+      // Optimistic update
+      queryClient.setQueryData(["posts"], (old: any) =>
+        patchPost(old, postId, (post) => ({
+          ...post,
+          title,
+          description: description ?? post.description,
+          image: deleteImage ? null : (imageUri ?? post.image),
+        })),
+      );
+
+      queryClient.setQueryData(["post", postId], (old: any) => {
+        if (!old?.post) return old;
+        return {
+          ...old,
+          post: {
+            ...old.post,
+            title,
+            description: description ?? old.post.description,
+            image: deleteImage ? null : (imageUri ?? old.post.image),
+          },
+        };
+      });
+
+      return { prevPosts, prevPost };
+    },
+
+    onError: (_err, variables, context) => {
+      if (context?.prevPosts)
+        queryClient.setQueryData(["posts"], context.prevPosts);
+      if (context?.prevPost)
+        queryClient.setQueryData(["post", variables.postId], context.prevPost);
+    },
+
+    onSettled: (_data, _err, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["posts"] });
+      queryClient.invalidateQueries({ queryKey: ["post", variables.postId] });
+    },
+  });
+}
+
 export function useCreatePoll() {
   const queryClient = useQueryClient();
 
@@ -446,7 +556,7 @@ export function usePostShare() {
       postId: string;
       postTitle: string;
     }) => {
-      const shareUrl = `https://yourapp.com/post/${postId}`;
+      const shareUrl = `https://kommuna/post/${postId}`;
       const shareMessage = `Check out this post: ${postTitle}\n\n${shareUrl}`;
       try {
         const result = await Share.share({

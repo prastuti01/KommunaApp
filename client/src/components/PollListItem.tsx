@@ -51,6 +51,7 @@ export default function PollListItem({
 
   const hasVoted =
     userVote !== null && userVote !== undefined && !isLoadingVote;
+
   const pollEnded = false;
 
   const handleVote = async (optionId: string) => {
@@ -138,16 +139,27 @@ export default function PollListItem({
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Image
-          source={{
-            uri: post.group.image || "https://via.placeholder.com/20",
-          }}
-          style={styles.groupImage}
-        />
+        {/* Make image clickable */}
+        <Pressable
+          onPress={() => router.push(`/community/${post.group.id}`)}
+          hitSlop={10}
+        >
+          <Image
+            source={{
+              uri: post.group.image || "https://via.placeholder.com/20",
+            }}
+            style={styles.groupImage}
+          />
+        </Pressable>
 
         <View style={styles.headerInfo}>
           <View style={styles.headerRow}>
-            <Text style={styles.groupName}>{post.group.name}</Text>
+            {/* Make name clickable */}
+            <Pressable
+              onPress={() => router.push(`/community/${post.group.id}`)}
+            >
+              <Text style={styles.groupName}>{post.group.name}</Text>
+            </Pressable>
 
             {streak > 0 && (
               <View style={styles.streakBadge}>
